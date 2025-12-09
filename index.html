@@ -3,10 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Game Fisika - ROKET CUKURUKUK (RESPONSIF)</title>
+    <title>Game Fisika - ROKET CUKURUKUK</title>
     
     <style>
-        /* Gaya Dasar */
         body {
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
             background-color: #1a1a2e; 
@@ -18,6 +17,7 @@
             min-height: 100vh;
             margin: 0;
             padding-top: 20px;
+            touch-action: pan-y; 
         }
 
         .container {
@@ -25,9 +25,8 @@
             padding: 30px;
             border-radius: 15px;
             box-shadow: 0 8px 25px rgba(100, 0, 150, 0.5); 
-            /* Lebar maksimal disetel lebih rendah untuk mobile */
             width: 90%;
-            max-width: 400px; /* Lebih sempit dari sebelumnya (450px) */
+            max-width: 400px; 
             margin-bottom: 20px;
             border: 1px solid #ff79c6; 
         }
@@ -37,7 +36,7 @@
             text-align: center;
             margin-bottom: 15px;
             text-shadow: 0 0 5px #ffcc00;
-            font-size: 1.5em; /* Kecilkan sedikit untuk mobile */
+            font-size: 1.5em; 
         }
 
         p {
@@ -96,31 +95,26 @@
             color: #f8f8f2; 
         }
         
-        /* Gaya default Canvas untuk desktop/lebar */
         #trajectoryCanvas {
             border: 3px solid #ffcc00; 
             background-color: #0d0d1a; 
             margin-top: 20px;
             box-shadow: 0 0 20px rgba(255, 204, 0, 0.4);
             cursor: grab; 
-            width: 800px; /* Lebar default desktop */
-            height: 400px; /* Tinggi default desktop */
+            /* Gaya display size untuk desktop */
+            width: 800px; 
+            height: 400px; 
+            touch-action: none; 
         }
         
-        /* --- MEDIA QUERY untuk Layar Kecil (Mobile) --- */
         @media (max-width: 600px) {
             #trajectoryCanvas {
-                /* Atur lebar Canvas menjadi 90% dari lebar layar */
                 width: 90vw; 
-                /* Tinggi harus menyesuaikan rasio 2:1 (400/800) dari lebar yang baru */
-                height: 45vw; /* 90vw / 2 = 45vw */
-                
-                /* Penting: Setel posisi X minimum, karena layar HP mungkin lebih sempit */
+                height: 45vw; 
                 min-width: 300px; 
                 min-height: 150px;
             }
 
-            /* Hapus margin atas pada body untuk memaksimalkan ruang vertikal */
             body {
                 padding-top: 10px;
             }
@@ -133,12 +127,12 @@
         <p>Game Fisika by Surya.</p>
 
         <div class="input-group">
-            <label for="velocity">Kecepatan Awal ($v_0$) m/s:</label>
+            <label for="velocity">Kecepatan Awal m/s:</label>
             <input type="number" id="velocity" value="120" min="0">
         </div>
 
         <div class="input-group">
-            <label for="angle">Sudut Peluncuran ($\theta$) derajat:</label>
+            <label for="angle">Sudut Peluncuran derajat:</label>
             <input type="number" id="angle" value="35" min="0" max="90">
         </div>
 
@@ -155,39 +149,13 @@
         const canvas = document.getElementById('trajectoryCanvas');
         const ctx = canvas.getContext('2d');
         
-        // --- AMBIL UKURAN AKTUAL CANVAS DARI CSS ---
-        // Kita harus memastikan lebar dan tinggi internal Canvas (coordinate space)
-        // sama dengan lebar dan tinggi yang diatur oleh CSS (display size).
-        function syncCanvasSize() {
-             const style = window.getComputedStyle(canvas);
-             const width = parseInt(style.width, 10);
-             const height = parseInt(style.height, 10);
-
-             canvas.width = width;
-             canvas.height = height;
-             
-             // Update konstanta GROUND_Y dan CANVAS_WIDTH
-             window.GROUND_Y = canvas.height - 20;
-             window.CANVAS_WIDTH = canvas.width;
-        }
-        window.addEventListener('resize', syncCanvasSize);
-        window.onload = function() {
-            syncCanvasSize();
-            drawScene(); // Panggil drawScene setelah sinkronisasi ukuran
-        };
-        
-        // Konstanta harus didefinisikan secara global atau diakses melalui window/closure
         const G = 9.81; 
-        const SCALE = 4; // Skala fisika tetap (piksel per meter)
-        
-        // Variabel ini akan di-update di syncCanvasSize()
-        window.GROUND_Y = canvas.height - 20; 
-        window.CANVAS_WIDTH = canvas.width;
+        const SCALE = 4; 
         
         let offsetX = 0; 
         let isDragging = false;
-        let lastMouseX = 0;
-
+        let lastX = 0; 
+        
         let v0, angleRad, T;
         let animationFrameId;
         let trajectoryPoints = []; 
@@ -197,51 +165,82 @@
         const RUNNER_SPEED_2 = 25; 
         let startTime; 
 
-        let lastProjectilePos = { x: 10, y: window.GROUND_Y }; 
+        let lastProjectilePos = { x: 10, y: 400 - 20 }; 
         let isSimulationDone = false; 
+        
+        window.GROUND_Y = 380; 
+        window.CANVAS_WIDTH = 800; 
 
-        // --- Event Listener untuk Geser Manual ---
-        canvas.addEventListener('mousedown', (e) => {
+
+        function syncCanvasSize() {
+             const style = window.getComputedStyle(canvas);
+             const width = parseInt(style.width, 10);
+             const height = parseInt(style.height, 10);
+
+             canvas.width = width;
+             canvas.height = height;
+             
+             window.GROUND_Y = canvas.height - 20;
+             window.CANVAS_WIDTH = canvas.width;
+        }
+        window.addEventListener('resize', syncCanvasSize);
+        window.onload = function() {
+            syncCanvasSize();
+            drawScene();
+        };
+
+        function getClientX(event) {
+            if (event.touches && event.touches.length > 0) {
+                return event.touches[0].clientX;
+            }
+            return event.clientX;
+        }
+
+        function startDrag(event) {
             isDragging = true;
-            lastMouseX = e.clientX;
+            lastX = getClientX(event);
             canvas.style.cursor = 'grabbing';
-        });
+        }
 
-        canvas.addEventListener('mousemove', (e) => {
+        function doDrag(event) {
             if (!isDragging) return;
-            
-            const deltaX = e.clientX - lastMouseX;
+            if (event.type.startsWith('touch')) {
+                event.preventDefault();
+            }
+
+            const currentX = getClientX(event);
+            const deltaX = currentX - lastX;
             offsetX -= deltaX; 
-            
-            if (offsetX < 0) {
-                offsetX = 0;
-            }
-            
+        
+            if (offsetX < 0) { offsetX = 0; }
             const MAX_OFFSET = 1500; 
-            if (offsetX > MAX_OFFSET) {
-                offsetX = MAX_OFFSET;
-            }
+            if (offsetX > MAX_OFFSET) { offsetX = MAX_OFFSET; }
             
-            lastMouseX = e.clientX;
+            lastX = currentX;
             
             if (!animationFrameId || isSimulationDone) {
                 redrawCanvas();
             }
-        });
+        }
 
-        canvas.addEventListener('mouseup', () => {
+        function endDrag() {
             isDragging = false;
             canvas.style.cursor = 'grab';
-        });
-        
-        canvas.addEventListener('mouseleave', () => {
-             isDragging = false;
-             canvas.style.cursor = 'grab';
-        });
+        }
 
-        // --- Fungsi Fisika dan Konversi ---
+        
+        canvas.addEventListener('mousedown', startDrag);
+        canvas.addEventListener('mousemove', doDrag);
+        canvas.addEventListener('mouseup', endDrag);
+        canvas.addEventListener('mouseleave', endDrag);
+        
+        canvas.addEventListener('touchstart', startDrag);
+        canvas.addEventListener('touchmove', doDrag);
+        canvas.addEventListener('touchend', endDrag);
+        canvas.addEventListener('touchcancel', endDrag);
+
         function calculateAndAnimate() {
-            syncCanvasSize(); // Pastikan ukuran Canvas dihitung ulang sebelum mulai
+            syncCanvasSize(); 
             const velocityInput = document.getElementById('velocity').value;
             const angleInput = document.getElementById('angle').value;
 
@@ -293,8 +292,6 @@
              const y_pixel = window.GROUND_Y - pos.y * SCALE; 
              return { x: x_pixel, y: y_pixel };
         }
-
-        // --- Fungsi Utama Redraw Setelah Animasi Berhenti/Saat Geser ---
         function redrawCanvas() {
             const timestamp = performance.now(); 
             
@@ -314,7 +311,6 @@
             drawAnimeRunner(runner2_rawX - offsetX, timestamp, 'Runner2'); 
         }
 
-        // --- Fungsi Animasi Utama ---
         function animateProjectile(timestamp) {
             const timeElapsed = (timestamp - startTime) / 1000;
             let t = timeElapsed;
@@ -351,7 +347,6 @@
             }
         }
         
-        // --- Fungsi Gambar Canvas ---
         
         function drawScene() {
             ctx.clearRect(0, 0, window.CANVAS_WIDTH, canvas.height);
@@ -453,7 +448,7 @@
             ctx.lineWidth = 2;
             ctx.strokeStyle = '#f8f8f2'; 
 
-            // 1. Kepala
+            // Kepala
             const headRadius = 7;
             const headY = y_base - H + headRadius;
             ctx.fillStyle = headColor;
@@ -462,7 +457,7 @@
             ctx.fill();
             ctx.stroke(); 
             
-            // 2. Badan 
+            // Badan 
             const bodyTopY = headY + headRadius;
             const bodyBottomY = y_base - H * 0.4;
             ctx.fillStyle = bodyColor;
@@ -475,7 +470,7 @@
             ctx.fill();
             ctx.stroke(); 
 
-            // 3. Kaki (Animasi lari sederhana)
+            // Kaki 
             const legLength = H * 0.4;
             const legWidth = 4;
             const legSwing = Math.sin(time_source / 100) * (characterId === 'Runner1' ? 0.3 : 0.5); 
@@ -501,7 +496,6 @@
             );
             ctx.stroke();
 
-            // 4. Efek Kecepatan di belakang (untuk Runner2 yang lebih cepat)
             if (characterId === 'Runner2') {
                 ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)';
                 ctx.lineWidth = 1;
@@ -512,9 +506,6 @@
             }
             ctx.lineWidth = 1; 
         }
-
-        // Panggil syncCanvasSize di window.onload untuk memastikan ukuran yang benar di awal
-        // (sudah digabungkan di bagian atas script)
 
     </script>
 </body>
