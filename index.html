@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Game Fisika - ROKET CUKURUKUK (RESPONSIF)</title>
+    
+    <style>
+        /* Gaya Dasar */
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #1a1a2e; 
+            color: #e0f7fa;
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-start;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding-top: 20px;
+        }
+
+        .container {
+            background-color: #2c003e; 
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 8px 25px rgba(100, 0, 150, 0.5); 
+            /* Lebar maksimal disetel lebih rendah untuk mobile */
+            width: 90%;
+            max-width: 400px; /* Lebih sempit dari sebelumnya (450px) */
+            margin-bottom: 20px;
+            border: 1px solid #ff79c6; 
+        }
+
+        h1 {
+            color: #ffcc00; 
+            text-align: center;
+            margin-bottom: 15px;
+            text-shadow: 0 0 5px #ffcc00;
+            font-size: 1.5em; /* Kecilkan sedikit untuk mobile */
+        }
+
+        p {
+            text-align: center;
+            color: #bd93f9;
+            font-size: 0.9em;
+            margin-bottom: 20px;
+        }
+        
+        .input-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-weight: bold; color: #f8f8f2; }
+        
+        input[type="number"] { 
+            width: 100%; padding: 10px; 
+            border: 2px solid #50fa7b; 
+            border-radius: 8px; 
+            box-sizing: border-box; 
+            background-color: #38384a; 
+            color: #f8f8f2;
+        }
+
+        button { 
+            width: 100%; padding: 12px; 
+            background-image: linear-gradient(45deg, #ff79c6, #bd93f9); 
+            color: white; border: none; 
+            border-radius: 8px; 
+            cursor: pointer; 
+            font-size: 1.1em; 
+            font-weight: bold;
+            transition: transform 0.2s, box-shadow 0.2s;
+            box-shadow: 0 0 10px rgba(255, 121, 198, 0.7);
+        }
+        button:hover { 
+            background-image: linear-gradient(45deg, #ffb86c, #ff79c6);
+            transform: translateY(-2px); 
+            box-shadow: 0 0 15px rgba(255, 121, 198, 1);
+        }
+
+        #results {
+            margin-top: 25px;
+            padding: 15px;
+            border: 1px dashed #50fa7b;
+            border-radius: 5px;
+            background-color: #38384a;
+            color: #f8f8f2;
+        }
+        #results h2 {
+            text-align: center; 
+            color: #ffcc00; 
+            margin-top: 0;
+            margin-bottom: 10px;
+        }
+        #results p { 
+            text-align: left; 
+            margin: 5px 0; 
+            color: #f8f8f2; 
+        }
+        
+        /* Gaya default Canvas untuk desktop/lebar */
+        #trajectoryCanvas {
+            border: 3px solid #ffcc00; 
+            background-color: #0d0d1a; 
+            margin-top: 20px;
+            box-shadow: 0 0 20px rgba(255, 204, 0, 0.4);
+            cursor: grab; 
+            width: 800px; /* Lebar default desktop */
+            height: 400px; /* Tinggi default desktop */
+        }
+        
+        /* --- MEDIA QUERY untuk Layar Kecil (Mobile) --- */
+        @media (max-width: 600px) {
+            #trajectoryCanvas {
+                /* Atur lebar Canvas menjadi 90% dari lebar layar */
+                width: 90vw; 
+                /* Tinggi harus menyesuaikan rasio 2:1 (400/800) dari lebar yang baru */
+                height: 45vw; /* 90vw / 2 = 45vw */
+                
+                /* Penting: Setel posisi X minimum, karena layar HP mungkin lebih sempit */
+                min-width: 300px; 
+                min-height: 150px;
+            }
+
+            /* Hapus margin atas pada body untuk memaksimalkan ruang vertikal */
+            body {
+                padding-top: 10px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>ROKET CUKURUKUK</h1>
+        <p>Game Fisika by Surya.</p>
+
+        <div class="input-group">
+            <label for="velocity">Kecepatan Awal ($v_0$) m/s:</label>
+            <input type="number" id="velocity" value="120" min="0">
+        </div>
+
+        <div class="input-group">
+            <label for="angle">Sudut Peluncuran ($\theta$) derajat:</label>
+            <input type="number" id="angle" value="35" min="0" max="90">
+        </div>
+
+        <button onclick="calculateAndAnimate()"> LUNCURKAN! </button>
+
+        <div id="results">
+            <p>Masukkan nilai dan tekan tombol peluncuran.</p>
+        </div>
+    </div>
+    
+    <canvas id="trajectoryCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('trajectoryCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // --- AMBIL UKURAN AKTUAL CANVAS DARI CSS ---
+        // Kita harus memastikan lebar dan tinggi internal Canvas (coordinate space)
+        // sama dengan lebar dan tinggi yang diatur oleh CSS (display size).
+        function syncCanvasSize() {
+             const style = window.getComputedStyle(canvas);
+             const width = parseInt(style.width, 10);
+             const height = parseInt(style.height, 10);
+
+             canvas.width = width;
+             canvas.height = height;
+             
+             // Update konstanta GROUND_Y dan CANVAS_WIDTH
+             window.GROUND_Y = canvas.height - 20;
+             window.CANVAS_WIDTH = canvas.width;
+        }
+        window.addEventListener('resize', syncCanvasSize);
+        window.onload = function() {
+            syncCanvasSize();
+            drawScene(); // Panggil drawScene setelah sinkronisasi ukuran
+        };
+        
+        // Konstanta harus didefinisikan secara global atau diakses melalui window/closure
+        const G = 9.81; 
+        const SCALE = 4; // Skala fisika tetap (piksel per meter)
+        
+        // Variabel ini akan di-update di syncCanvasSize()
+        window.GROUND_Y = canvas.height - 20; 
+        window.CANVAS_WIDTH = canvas.width;
+        
+        let offsetX = 0; 
+        let isDragging = false;
+        let lastMouseX = 0;
+
+        let v0, angleRad, T;
+        let animationFrameId;
+        let trajectoryPoints = []; 
+        let runnerX1 = 10; 
+        let runnerX2 = 10; 
+        const RUNNER_SPEED_1 = 15; 
+        const RUNNER_SPEED_2 = 25; 
+        let startTime; 
+
+        let lastProjectilePos = { x: 10, y: window.GROUND_Y }; 
+        let isSimulationDone = false; 
+
+        // --- Event Listener untuk Geser Manual ---
+        canvas.addEventListener('mousedown', (e) => {
+            isDragging = true;
+            lastMouseX = e.clientX;
+            canvas.style.cursor = 'grabbing';
+        });
+
+        canvas.addEventListener('mousemove', (e) => {
+            if (!isDragging) return;
+            
+            const deltaX = e.clientX - lastMouseX;
+            offsetX -= deltaX; 
+            
+            if (offsetX < 0) {
+                offsetX = 0;
+            }
+            
+            const MAX_OFFSET = 1500; 
+            if (offsetX > MAX_OFFSET) {
+                offsetX = MAX_OFFSET;
+            }
+            
+            lastMouseX = e.clientX;
+            
+            if (!animationFrameId || isSimulationDone) {
+                redrawCanvas();
+            }
+        });
+
+        canvas.addEventListener('mouseup', () => {
+            isDragging = false;
+            canvas.style.cursor = 'grab';
+        });
+        
+        canvas.addEventListener('mouseleave', () => {
+             isDragging = false;
+             canvas.style.cursor = 'grab';
+        });
+
+        // --- Fungsi Fisika dan Konversi ---
+        function calculateAndAnimate() {
+            syncCanvasSize(); // Pastikan ukuran Canvas dihitung ulang sebelum mulai
+            const velocityInput = document.getElementById('velocity').value;
+            const angleInput = document.getElementById('angle').value;
+
+            v0 = parseFloat(velocityInput);
+            const angleDeg = parseFloat(angleInput); 
+
+            if (isNaN(v0) || v0 < 0 || isNaN(angleDeg) || angleDeg < 0 || angleDeg > 90) {
+                document.getElementById('results').innerHTML = '<p style="color: red;">Masukkan nilai yang valid.</p>';
+                return;
+            }
+
+            angleRad = angleDeg * (Math.PI / 180);
+
+            const v0x = v0 * Math.cos(angleRad);
+            const v0y = v0 * Math.sin(angleRad);
+            T = (2 * v0y) / G;
+            
+            const R = (v0 * v0 * Math.sin(2 * angleRad)) / G;
+            const H = (v0y * v0y) / (2 * G);
+
+            const resultsDiv = document.getElementById('results');
+            resultsDiv.innerHTML = `
+                <h2> ANALISIS PELUNCURAN</h2>
+                <p>🎯 <strong>Jarak Jauh (R):</strong> ${R.toFixed(2)} meter</p>
+                <p>⏳ <strong>Waktu Terbang (T):</strong> ${T.toFixed(2)} detik</p>
+                <p>⛰️ <strong>Ketinggian Max (H):</strong> ${H.toFixed(2)} meter</p>
+            `;
+
+            if (animationFrameId) { cancelAnimationFrame(animationFrameId); }
+            
+            trajectoryPoints = []; 
+            runnerX1 = 10; 
+            runnerX2 = 10; 
+            isSimulationDone = false;
+            startTime = performance.now(); 
+            animateProjectile(startTime);
+        }
+        
+        function getPosition(t) {
+            const v0x = v0 * Math.cos(angleRad);
+            const v0y = v0 * Math.sin(angleRad);
+            const x_meter = v0x * t;
+            const y_meter = (v0y * t) - (0.5 * G * t * t);
+            return { x: x_meter, y: y_meter };
+        }
+
+        function toPixel(pos) {
+             const x_pixel = 10 + (pos.x * SCALE) - offsetX; 
+             const y_pixel = window.GROUND_Y - pos.y * SCALE; 
+             return { x: x_pixel, y: y_pixel };
+        }
+
+        // --- Fungsi Utama Redraw Setelah Animasi Berhenti/Saat Geser ---
+        function redrawCanvas() {
+            const timestamp = performance.now(); 
+            
+            drawScene();
+            drawTrajectoryPath(); 
+            
+            drawProjectile(lastProjectilePos.x, lastProjectilePos.y, T); 
+            drawImpactEffect(lastProjectilePos.x, lastProjectilePos.y); 
+
+            drawProjectileTrail(); 
+
+            const final_t = T; 
+            const runner1_rawX = 10 + (final_t * RUNNER_SPEED_1 * SCALE);
+            const runner2_rawX = 10 + (final_t * RUNNER_SPEED_2 * SCALE) + 20;
+            
+            drawAnimeRunner(runner1_rawX - offsetX, timestamp, 'Runner1'); 
+            drawAnimeRunner(runner2_rawX - offsetX, timestamp, 'Runner2'); 
+        }
+
+        // --- Fungsi Animasi Utama ---
+        function animateProjectile(timestamp) {
+            const timeElapsed = (timestamp - startTime) / 1000;
+            let t = timeElapsed;
+
+            if (t > T) { t = T; }
+
+            drawScene();
+
+            const pos_meter = getPosition(t);
+            const pos_pixel = toPixel(pos_meter);
+            
+            lastProjectilePos = pos_pixel; 
+            
+            if (trajectoryPoints.length === 0 || t - trajectoryPoints[trajectoryPoints.length - 1].t > 0.05) {
+                 trajectoryPoints.push({ x: pos_pixel.x, y: pos_pixel.y, t: t });
+            }
+            
+            drawTrajectoryPath(); 
+            drawProjectileTrail(); 
+            drawProjectile(pos_pixel.x, pos_pixel.y, t); 
+            
+            const runner1_rawX = 10 + (t * RUNNER_SPEED_1 * SCALE);
+            const runner2_rawX = 10 + (t * RUNNER_SPEED_2 * SCALE) + 20;
+
+            drawAnimeRunner(runner1_rawX - offsetX, timestamp, 'Runner1'); 
+            drawAnimeRunner(runner2_rawX - offsetX, timestamp, 'Runner2'); 
+
+            if (t < T) {
+                animationFrameId = requestAnimationFrame(animateProjectile);
+            } else if (t === T) {
+                drawImpactEffect(pos_pixel.x, window.GROUND_Y); 
+                cancelAnimationFrame(animationFrameId);
+                isSimulationDone = true; 
+            }
+        }
+        
+        // --- Fungsi Gambar Canvas ---
+        
+        function drawScene() {
+            ctx.clearRect(0, 0, window.CANVAS_WIDTH, canvas.height);
+
+            ctx.fillStyle = '#50fa7b'; 
+            ctx.fillRect(0 - offsetX, window.GROUND_Y, window.CANVAS_WIDTH + offsetX + 200, canvas.height - window.GROUND_Y);
+            
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(10 - offsetX, window.GROUND_Y);
+            ctx.lineTo(10 + Math.cos(angleRad) * 50 - offsetX, window.GROUND_Y - Math.sin(angleRad) * 50);
+            ctx.stroke();
+            ctx.lineWidth = 1;
+        }
+
+        function drawProjectile(x, y, t) {
+            const radius = 8 + Math.min(t * 10, 5); 
+
+            ctx.beginPath();
+            ctx.arc(x, y, radius, 0, Math.PI * 2);
+            
+            const color = (t < T / 2) ? '#ffb86c' : '#ff79c6';
+            ctx.fillStyle = color;
+            ctx.fill();
+            
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = color;
+            ctx.fillStyle = 'white';
+            ctx.arc(x, y, radius * 0.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.shadowBlur = 0;
+            ctx.shadowColor = 'transparent';
+        }
+        
+        function drawProjectileTrail() {
+            if (trajectoryPoints.length > 50) { trajectoryPoints.shift(); }
+
+            for (let i = 0; i < trajectoryPoints.length; i++) {
+                const point = trajectoryPoints[i];
+                const alpha = i / trajectoryPoints.length; 
+
+                ctx.fillStyle = `rgba(255, 255, 255, ${alpha * 0.7})`; 
+                ctx.beginPath();
+                ctx.arc(point.x, point.y, 2, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+        
+        function drawTrajectoryPath() {
+            if (!v0 || !T) return; 
+
+            ctx.beginPath();
+            ctx.strokeStyle = '#bd93f9'; 
+            ctx.setLineDash([5, 5]);
+            ctx.lineWidth = 1;
+            
+            ctx.moveTo(10 - offsetX, window.GROUND_Y); 
+
+            const step = T / 100; 
+            for (let t = step; t <= T; t += step) {
+                const pos = getPosition(t);
+                const x_pixel = 10 + (pos.x * SCALE) - offsetX; 
+                const y_pixel = window.GROUND_Y - pos.y * SCALE; 
+
+                ctx.lineTo(x_pixel, y_pixel);
+            }
+            ctx.stroke();
+            ctx.setLineDash([]); 
+        }
+
+        function drawImpactEffect(x, y) {
+            ctx.fillStyle = 'rgba(255, 100, 100, 0.8)';
+            ctx.beginPath();
+            ctx.arc(x, y, 15, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = 'rgba(255, 255, 0, 0.9)';
+            ctx.beginPath();
+            ctx.arc(x, y, 8, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        function drawAnimeRunner(x_pos, timestamp, characterId) {
+            const H = (characterId === 'Runner1') ? 35 : 30; 
+            const W = 15; 
+            const y_base = window.GROUND_Y - 5; 
+            
+            const time_source = isSimulationDone ? performance.now() : timestamp;
+
+            const swaySpeed = (characterId === 'Runner1') ? 50 : 35; 
+            const stride_offset = Math.sin(time_source / swaySpeed) * 3;
+            const runnerX = x_pos + stride_offset; 
+
+            const bodyColor = (characterId === 'Runner1') ? '#ff79c6' : '#50fa7b';
+            const headColor = (characterId === 'Runner1') ? '#ffcc00' : '#bd93f9';
+
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = '#f8f8f2'; 
+
+            // 1. Kepala
+            const headRadius = 7;
+            const headY = y_base - H + headRadius;
+            ctx.fillStyle = headColor;
+            ctx.beginPath();
+            ctx.arc(runnerX, headY, headRadius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke(); 
+            
+            // 2. Badan 
+            const bodyTopY = headY + headRadius;
+            const bodyBottomY = y_base - H * 0.4;
+            ctx.fillStyle = bodyColor;
+            ctx.beginPath();
+            ctx.moveTo(runnerX - W * 0.6, bodyTopY); 
+            ctx.lineTo(runnerX + W * 0.6, bodyTopY); 
+            ctx.lineTo(runnerX + W * 0.4, bodyBottomY); 
+            ctx.lineTo(runnerX - W * 0.4, bodyBottomY); 
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke(); 
+
+            // 3. Kaki (Animasi lari sederhana)
+            const legLength = H * 0.4;
+            const legWidth = 4;
+            const legSwing = Math.sin(time_source / 100) * (characterId === 'Runner1' ? 0.3 : 0.5); 
+            
+            ctx.strokeStyle = bodyColor; 
+            ctx.lineWidth = legWidth;
+            
+            // Kaki Depan
+            ctx.beginPath();
+            ctx.moveTo(runnerX - 3, bodyBottomY);
+            ctx.lineTo(
+                runnerX - 3 + legLength * Math.sin(legSwing), 
+                bodyBottomY + legLength * Math.cos(legSwing)
+            );
+            ctx.stroke();
+            
+            // Kaki Belakang
+            ctx.beginPath();
+            ctx.moveTo(runnerX + 3, bodyBottomY);
+            ctx.lineTo(
+                runnerX + 3 - legLength * Math.sin(legSwing), 
+                bodyBottomY + legLength * Math.cos(legSwing)
+            );
+            ctx.stroke();
+
+            // 4. Efek Kecepatan di belakang (untuk Runner2 yang lebih cepat)
+            if (characterId === 'Runner2') {
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(runnerX - 10, y_base - 15);
+                ctx.lineTo(runnerX - 15, y_base - 20);
+                ctx.stroke();
+            }
+            ctx.lineWidth = 1; 
+        }
+
+        // Panggil syncCanvasSize di window.onload untuk memastikan ukuran yang benar di awal
+        // (sudah digabungkan di bagian atas script)
+
+    </script>
+</body>
+</html>
